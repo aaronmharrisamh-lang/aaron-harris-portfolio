@@ -1757,7 +1757,10 @@
       if (window.AMH_SEARCH) { resolve(window.AMH_SEARCH); return; }
       var el = doc.createElement("script");
       el.src = AMH.site.prefix() + "search.js";
-      el.onload = function () { resolve(window.AMH_SEARCH || ""); };
+      /* A file that loads and sets nothing has a fault in it. It cannot be
+         read, which is not the same as a site with no index yet: the
+         Downloads publish stops for the first and goes on for the second. */
+      el.onload = function () { resolve(window.AMH_SEARCH || SEARCH_STALE); };
       el.onerror = function () {
         console.info("[blog] no search.js on this site yet.");
         resolve("");

@@ -2,7 +2,7 @@
 
 This folder is the engine, and this file is its integration guide. It is
 written so that a person, or an AI, can put the engine under a new site
-from this file alone. The worked example in section 10 is a site built
+from this file alone. The worked example in section 11 is a site built
 from this guide, and the engine's test suite runs it on every commit.
 
 ## 1. What the engine is
@@ -41,8 +41,9 @@ the site that uses it.
 | `blog.js` | The blog reader: the stream, the month chain and find. |
 | `markdown.js` | The Markdown renderer. |
 | `gallery.js` | The gallery page's tile packer and its editor. |
-| `tool.js` | The editor, the splice and the export. It reaches the blog composer only through the slot the composer fills, `AMH.tool.blog`. |
-| `publish.js` | The blog composer and the publish bundle. It fills the editor's slot when it loads. |
+| `tool.js` | The editor, the splice and the export. It reaches each composer only through the slot that composer fills: `AMH.tool.blog` and `AMH.tool.downloads`. |
+| `publish.js` | The blog composer and the publish bundle. It fills the editor's slot when it loads, and on a site with Downloads it asks the second slot for the product pages its writes change. |
+| `downloads.js` | The Downloads engine and its composer: the catalog's manifest, the card and the product page drawn from it, the reader's side of a product page, the composer the owner edits with, and its Publish and Rebuild. It fills the editor's second slot when it loads. Only this file makes the bytes of a Downloads file. |
 | `CHANGES.md` | The release notes: each release, newest first, with the summary of the commit that made it. |
 
 Rule: a site takes this folder whole and never edits it in place.
@@ -73,6 +74,10 @@ its trunks from this folder. These are the sets, in order:
 | A gallery page | `site.js`, `work.js`, `imagesengine.js`, `tool.js`, `gallery.js` |
 | `blog.html` | `site.js`, `work.js`, `imagesengine.js`, `blog.js`, `markdown.js`, `tool.js`, `publish.js` |
 | A month page in `blog/` | `site.js`, `work.js`, `imagesengine.js`, `blog.js`, `tool.js`, `publish.js` |
+| `downloads.html` | `site.js`, `work.js`, `imagesengine.js`, `markdown.js`, `tool.js`, `downloads.js` |
+| `downloads.html` on a site with a blog | `site.js`, `work.js`, `imagesengine.js`, `blog.js`, `markdown.js`, `tool.js`, `downloads.js` |
+| A product page in `downloads/` | `site.js`, `work.js`, `imagesengine.js`, `tool.js`, `downloads.js` |
+| `blog.html` on a site with Downloads | Its own set, then `downloads.js` |
 
 A page in a folder writes each path from where it is. This is the head
 of a page one folder below the root:
@@ -90,8 +95,9 @@ of a page one folder below the root:
 
 The tags are classic scripts, never modules. A browser refuses to load a
 module from disk. A trunk that follows `tool.js` registers itself with the
-editor, which is why it follows. The composer writes each month page, so a
-site never writes that set by hand.
+editor, which is why it follows. The composer writes each month page, and
+`downloads.js` writes each product page, so a site never writes those sets
+by hand.
 
 ## 4. site.config.js
 
@@ -103,7 +109,7 @@ open and names the missing file.
 window.AMH = window.AMH || {};
 AMH.config = {
   siteId: "lawn",
-  engineVersion: "1.1.1",
+  engineVersion: "1.4.1",
   siteName: "Greenline Mowing",
   brand: "GREENLINE MOWING",
   publicUrl: "https://greenline.example/",
@@ -117,7 +123,8 @@ AMH.config = {
     { path: "photos.html", label: "Photos" }
   ],
   sharedSlugs: ["brand-title", "nav-home", "nav-mowing", "nav-photos", "endbar"],
-  blog: false
+  blog: false,
+  downloads: false
 };
 ```
 
@@ -130,6 +137,7 @@ AMH.config = {
 | `pages` | The pages the editor may read and write, as paths from the root. The first is the page a repo folder must hold. |
 | `sharedSlugs` | The regions that read the same on every page. An edit to one is written to every page that carries it. |
 | `blog` | `true` when the site has `blog.html` and `blog/`. |
+| `downloads` | Optional. `true` when the site has `downloads.html` and `downloads/`: see section 8. A site without it loads no Downloads code. |
 | `siteRoot` | Optional. The site's absolute address, for a site that keeps this folder somewhere other than `libraries/harrisxrwebengine/`. |
 
 ## 5. The theme
@@ -306,9 +314,167 @@ Restore write the image index, `images.js`, and a Super Delete and a
 Restore write their log, `superdeleted.js`. Each generated file says so at
 its top. Do not edit one by hand: the next write replaces it.
 
+On a site with Downloads, `blog.html` loads `downloads.js` too, and each
+publish, edit, move, delete and rebuild asks it, through the editor's slot
+`AMH.tool.downloads`, for four things: the product pages for the sitemap,
+the product uses for the image index, each product page whose
+Development Log the write changes, and the home page's sample of the
+catalog. The blog writes those pages into its bundle and makes none of
+them. A `blog.html` without `downloads.js` on a
+site with Downloads stops the write and names the missing tag. While a
+Downloads publish waits, a blog bundle leaves `downloads.html` out,
+because the Downloads bundle holds it.
+
 No worked example of a second site with a blog exists yet.
 
-## 8. Delivery
+## 8. The Downloads contract
+
+A site with Downloads says `downloads: true` and keeps its catalog at
+fixed names: `downloads.html` at the root, and each product's page and
+files in `downloads/`. It lists `downloads.html` in `pages` and
+`nav-downloads` in `sharedSlugs`.
+
+`downloads.html` holds these parts. Each id is the one the engine reads:
+
+- `section#downloadsPage`, the catalog's own section.
+- `[edit:downloads-h1]` around the heading, marked
+  `data-ced="generated"`. It shows the menu label.
+- `[edit:downloads-catalog]` around `div#downloadsCatalog`, marked
+  `data-ced="generated"`: a card for each product, or one line while
+  there is none.
+- `[edit:downloads-manifest]` around `script#downloadsManifest`, of type
+  `text/plain` and marked `data-ced="downloads"`: every product, release
+  and file, as JSON text. Section 4 of `downloads.js` gives its shape.
+  Each `<` in it is written as `\u003c`.
+
+**The menu item.** Every managed page carries it in its shared header,
+with the label inside the markers and the address outside them:
+
+```html
+<a href="downloads.html"><!--[edit:nav-downloads]--><span>Downloads</span><!--[/edit:nav-downloads]--></a>
+```
+
+The label is the owner's copy, and the owner can rename it, such as to
+Software. A blank label stands for Downloads. The catalog heading and
+the link back on each product page show the same label. The addresses do
+not change with it.
+
+**The home page's sample.** The home page, `index.html`, can show the
+first three products of the catalog. It holds the region
+`[edit:downloads-highlights]` around one element marked
+`data-ced="generated"`:
+
+```html
+<!--[edit:downloads-highlights]-->
+<div class="dl-catalog dl-home__list" data-ced="generated">
+  <p class="dl-empty">Nothing has been published here yet.</p>
+</div>
+<!--[/edit:downloads-highlights]-->
+```
+
+Each publish and each rebuild writes the catalog's first cards into it,
+with a link to the catalog that shows the menu label. Each blog write
+does the same, from the catalog the blog reads, so a blog bundle and a
+Downloads bundle write the same region. The region is optional: a home
+page without it keeps its bytes.
+
+**A product page.** `downloads/<product id>.html` is generated whole, as
+a month page is. It carries the header and the footer of
+`downloads.html`, with each path written for a page one folder down. A
+product's local files are at `downloads/<product id>/<release id>/<name>`,
+and a file can also be a link to another host. A product id is lower-case
+letters and digits with hyphens. A release id may hold dots too. Both are
+permanent, because every address a visitor keeps is made from them.
+
+**Images.** A product's banner and screenshots are site images in
+`img/work/`. An image in the catalog carries no `data-original`, because
+the editor's save records an image with that attribute as a region's.
+
+**The composer.** The owner edits Downloads on `downloads.html`, with
+the editor on. The catalog shows **New product**, **Rename menu**, and an
+**Edit** pill on each card. A product page shows **Edit product**, **Add
+release**, and one link for each section. A product page is generated and
+cannot save, so each of its links opens
+`downloads.html?edit=<product id>`. The catalog page answers the address
+once, and then takes `edit` out of it. The console has the same doors:
+`edit.downloads()`, `edit.downloads.edit(id)`, `edit.downloads.publish()`
+and `edit.downloads.rebuild()`.
+
+The product form has six tabs: Details, Images, Releases, More
+information, Development Log and Preview. A site with no blog has no
+Development Log tab. The release form opens over the product form and
+gives its release back to it. Apply checks the record and writes it into
+the draft. Cancel drops the changes of the open form. The preview draws
+the product page with the same renderer a publish uses, at a desktop
+width and at a phone width.
+
+**The draft.** The composer keeps one draft for each site in each
+browser, in an IndexedDB database of its own,
+`AMH.site.key("downloads-draft")`. The database holds the draft catalog,
+the stamp of the saved catalog that the draft started from, and each
+download file the draft holds, under the path it will have. The image
+engine holds each banner and screenshot, and the composer names them on
+the editor's keep list, `AMH.site.key("photo-keep")`, so a photo edit on
+another page does not let them go. A browser that refuses the database,
+or does not answer in 10 seconds, holds the draft on that page only, and
+the catalog says so. The menu
+label is an edit of the shared region `nav-downloads`, so it waits with
+the editor's other edits.
+
+**Publish.** The draft note on the catalog page has **Publish**. A
+publish is one bundle, made from the whole draft: the catalog page with
+its heading, cards and manifest, every product page, each file and photo
+the draft holds, `images.js`, `sitemap.xml`, `robots.txt`, the home page
+when its sample of the catalog changes, and each managed page with an
+edit waiting, so a new menu label reaches every page at once. The manifest gets a new stamp, made from the stamp before it. A
+publish stops, and writes nothing, when the catalog on the site has a
+stamp the draft does not know, when a file or a photo the catalog names is
+neither held nor on the site, when the bundle is over 256 MB, and when
+the blog's `search.js` cannot be read. Each stop names its cause.
+
+The publish then waits. The composer keeps it in its database until
+`downloads.html` loads with its stamp: then the browser lets go of the
+files it held, and the draft goes too, when nothing changed after the
+publish. Until then, each publish is made from the whole draft again, so
+the newest bundle holds everything that is not on the site.
+
+**Remove.** A publish writes every page without a removed file, release
+or product first. On the folder route it then moves each file the site
+holds for it, and a removed product's page, into `deletethese/`. On the
+zip route the last step names them for the owner to delete. A removed
+product's id is retired, and a removed release's id is never given
+again. No publish moves an image: an image no product shows keeps its
+files until Super Delete.
+
+**Rebuild.** The bar on the catalog page has **Rebuild**. A rebuild
+writes the catalog's three regions, every product page, the sitemap, the
+image index and the home page's sample again from the catalog the site
+holds. It applies no
+draft, and it works on a site with no blog. Run it after an upgrade that
+changes the product page, and after a save that changes the shared header
+or footer. A rebuild waits while a publish waits.
+
+**The image index.** A Downloads publish records where each product
+shows an image: the product use `d:<product id>`, with the caption and
+the alternative text as its words, beside the post use and the region
+use. Super Delete of an image a product shows runs on `downloads.html`:
+every product loses the image, a rebuild writes the pages without it, and
+then its files move.
+
+**The Development Log.** Each product page lists the posts that carry one
+of its tags, newest first, as static links. A Downloads publish reads the
+post table, the staging layer's `search.js` first, and the blog's writes
+keep each log current after that.
+
+**Large files.** A local file can be 100 MB at most, because GitHub
+refuses a larger file in a push. GitHub Pages also limits a whole site to
+1 GB. Put a large file on another host, such as a GitHub release, and
+give the release a link to it. A file that a publish has written keeps
+its path and its bytes, and only a publish that first stops naming it can
+leave it behind. To correct one, remove it and add the correct file under
+another name, or add a release.
+
+## 9. Delivery
 
 **Export.** One changed page downloads as itself. More than one, or a
 page with a new photo, downloads as `publish.zip`, laid out the way the
@@ -321,13 +487,20 @@ writes the changed files into it. It writes into a folder only when the
 folder's own `site.config.js` names the same `siteId` and the folder holds
 the site's first page. The engine reads that file as text and never runs
 it. On a site with a blog, the stamp in the folder's `blog.html` then says
-whether it is the publish the page knows.
+whether it is the publish the page knows. On a site with Downloads, the
+stamp in the folder's `downloads.html` says the same for the catalog.
+
+**The write order.** A composer's bundle is written in an order that puts
+each file before the page that links to it. A Downloads bundle writes the
+files and the photos, then the product pages, then the managed pages, the
+sitemap and `robots.txt`, and the image index last.
 
 **A write that stops.** The editor writes one file at a time, in path
 order. When a write stops, each file before it is written, the file it
 stopped on keeps its old bytes, and a new file it could not fill is taken
 away again. The box names the files that were written, the edits stay on
-the page, and a second save writes the rest.
+the page, and a second save writes the rest. A publish that stops
+downloads the whole bundle as a zip as well, and keeps its draft.
 
 **Storage.** Every name the engine keeps in the browser is the site's
 `siteId`, a dash and a word: `AMH.site.key("pending-edits")`. Two sites on
@@ -340,9 +513,10 @@ bundle and leaves it to the owner to upload. Until the site shows that
 bundle's stamp, the tab keeps its text files and reads through them, so
 the next bundle builds on the last one. The image index reads the
 bundle's `images.js` before the site's, and a save into the folder puts
-the `images.js` it wrote into the layer.
+the `images.js` it wrote into the layer. A Downloads publish does not use
+the layer: the draft and the publish that waits are its record.
 
-## 9. Upgrade and versions
+## 10. Upgrade and versions
 
 1. Replace this folder whole with the new release's folder. Do not merge
    files.
@@ -353,6 +527,10 @@ the `images.js` it wrote into the layer.
 4. When `CHANGES.md` says the month pages changed, open `blog.html`,
    run `edit.blog.rebuild()`, deliver the bundle, and commit it. A site
    with no blog skips this step.
+5. When `CHANGES.md` says the product page changed, open
+   `downloads.html`, press **Rebuild** or run `edit.downloads.rebuild()`,
+   deliver the bundle, and commit it. A site with no Downloads skips this
+   step.
 
 The site keeps its pages, its content, its `site.css` and its
 `site.config.js` through every upgrade. A release that needs a change to
@@ -371,15 +549,17 @@ names both versions and what to do.
 minor adds, and a major breaks a documented contract. The contracts are
 the fields of `site.config.js`, the theme tokens, the page markers and
 lists, the carousel and gallery markup, the blog page's parts, the
-generated markup, and the stored formats.
+Downloads page's parts and its manifest, the generated markup, and the
+stored formats.
 
-## 10. The worked example
+## 11. The worked example
 
 The engine's own website is the worked example. It is the root of the
 engine's repository, built from this guide. Its home page lists the
-engine's features as a project list. It has a gallery, a blog with a
-post published through the composer, and an About page over the site
-footer. Its `site.config.js` and `site.css` are those of a complete site.
+engine's features as a project list, and shows a sample of the Downloads
+catalog. It has a gallery, a blog with a
+post published through the composer, a Downloads catalog, and an About
+page over the site footer. Its `site.config.js` and `site.css` are those of a complete site.
 
 The engine's suite runs that website before every commit. Beside it, the
 suite runs Greenline Mowing, a fictional lawn care site kept with the

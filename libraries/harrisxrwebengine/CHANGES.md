@@ -12,8 +12,58 @@ the portfolio site it was made for. They carry that repository's commit
 numbers, `V0NN`. Those commits also changed that site, so some lines name
 its pages.
 
-A site upgrades by the steps in section 9 of `README.md`. When an entry
+A site upgrades by the steps in section 10 of `README.md`. When an entry
 says the month pages changed, the site runs a rebuild after the upgrade.
+
+## 1.4.1
+
+V1.4.1 - show a sample of the Downloads catalog on the home page
+- add the home page's sample, the generated region downloads-highlights
+- write it at each Downloads publish and rebuild, and at each blog write
+- skip the region quietly on a home page that does not carry it
+- give a card's title a heading level, for a card under a section's h2
+- stop each browser store's open that has no answer in 10 seconds
+- keep the line a Media box action wrote through the box's first redraw
+- bump release.js, the site's pin and the lawn fixture's pin to 1.4.1
+
+## 1.4.0
+
+V1.4.0 - add Publish and Rebuild to the Downloads composer
+- publish the draft in one bundle, into the repo folder or a zip
+- write a file before the page that links to it
+- keep the publish that waits until the catalog shows its stamp
+- move or name the files a removed product or release leaves behind
+- rebuild every Downloads page from the saved catalog
+- record each product use of an image in images.js
+- super delete a product's image through a Downloads rebuild
+- keep each Development Log current from the blog's writes
+- compare the catalog's stamp in the folder check
+- bump release.js and the site's pin to 1.4.0
+
+## 1.3.0
+
+V1.3.0 - add the Downloads composer to edit mode
+- give the editor a second slot, AMH.tool.downloads, and its console names
+- keep a composer's photos on a keep list that every page reads
+- refuse a super delete of an image the Downloads draft holds
+- add the product form: details, images, releases, sections, tags, preview
+- add the release form, with local files and links to a host
+- keep the draft and its files in a database of their own
+- add the catalog's edit controls, its draft note and Rename menu
+- add a product page's edit links, which open the catalog page
+- bump release.js and the site's pin to 1.3.0
+
+## 1.2.0
+
+V1.2.0 - add the Downloads engine and its catalog page
+- move the chrome lift, sitemap, robots and delivery into the editor kit
+- give the folder write an optional write order
+- add downloads.js: the manifest, its ids and two renderers
+- add the product page's screenshot strip and opening sections
+- add the Downloads styles to engine.css
+- add downloads.html and the shared Downloads menu item
+- add the downloads setting and the guide's Downloads contract
+- bump release.js and the site's pin to 1.2.0
 
 ## 1.1.1
 

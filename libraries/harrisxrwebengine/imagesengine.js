@@ -254,6 +254,10 @@
   /* The database a held photo waits in until a save writes it. Its name is
      the site's, so two sites on one origin keep their photos apart. */
   var DB_NAME = AMH.site.key("images"), DB_STORE = "images";
+  /* An open of the database that has no answer by then has failed.
+     A browser can freeze a page while it makes the database, for its
+     back-forward cache, and every later open then waits for no answer. */
+  var DB_WAIT_MS = 10000;
   /* The tab key's word is permanent. A new word gives an open tab a new
      id, and its held photos would then look like another tab's. */
   var TAB_KEY = AMH.site.key("photo-tab");
@@ -464,18 +468,29 @@
   /* ---------------- the store's database ---------------- */
 
   /* One connection for each job, closed with it, so a run of photo writes
-     does not leave a connection open for each. */
+     does not leave a connection open for each.
+
+     An open with no answer after DB_WAIT_MS fails the job, as a refused
+     open does: the photo is then held in this page's memory only, which
+     hold() says. A connection that comes after that is closed unused. */
   function idb(mode, run) {
     return new Promise(function (resolve, reject) {
       if (typeof indexedDB === "undefined" || !indexedDB) {
         reject(new Error("this browser keeps no IndexedDB"));
         return;
       }
+      var late = false;
+      var timer = window.setTimeout(function () {
+        late = true;
+        reject(new Error("the browser's image store did not answer in " + DB_WAIT_MS / 1000 + " seconds"));
+      }, DB_WAIT_MS);
+      var answered = function () { window.clearTimeout(timer); return !late; };
       var q = indexedDB.open(DB_NAME, 1);
       q.onupgradeneeded = function () { q.result.createObjectStore(DB_STORE); };
-      q.onerror = function () { reject(q.error || new Error("IndexedDB refused")); };
-      q.onblocked = function () { reject(new Error("IndexedDB blocked")); };
+      q.onerror = function () { if (answered()) reject(q.error || new Error("IndexedDB refused")); };
+      q.onblocked = function () { if (answered()) reject(new Error("IndexedDB blocked")); };
       q.onsuccess = function () {
+        if (!answered()) { q.result.close(); return; }
         var db = q.result;
         var tx = db.transaction(DB_STORE, mode);
         var req = run(tx.objectStore(DB_STORE));
@@ -1580,9 +1595,9 @@
      FORMATS gives that extension and kind; from, the name the file had
      when it was added, or "" when that is not known; ow, oh and bytes, the
      original's facts; added, the day it was first written, YYMMDD; used,
-     where it is shown, "pNNNN" for a post and "page#slug" for a region, as
-     of the last write of that post or page; words, what each of those
-     places says about it.
+     where it is shown, as of the last write of that place; words, what
+     each of those places says about it. A place is one of three uses,
+     and each use has one writer: see useOf below.
 
      An image adds animated. A blog entry adds num and date, and a blog
      image adds uhd and truesize, which its manifest line used to carry. A
@@ -1615,6 +1630,32 @@
   var COUNTER_TEXT = /^(?:[0-9a-z]\d{3}|exhausted)$/;
 
   function indexEmpty() { return { v: INDEX_V, stamp: "", nextImg: "0001", images: [] }; }
+
+  /* THE THREE USES. Each kind of place that shows an image has one
+     writer, and a writer replaces only the uses of its own kind:
+
+       "p0007"               a blog post; the blog's publish writes it
+       "index.html#hero"     a region of a managed page; a save writes it
+       "d:snes-game-maker"   a Downloads product, its banner or a
+                             screenshot; the Downloads publish writes it
+
+     useOf reads one: { kind: "post", post }, { kind: "region", page,
+     slug }, or { kind: "product", product }. Text that is none of the
+     three gives null. */
+  var USE_POST = /^p[0-9a-z]\d{3}$/;
+  var USE_PRODUCT = "d:";
+  function useOf(u) {
+    var s = String(u == null ? "" : u);
+    if (USE_POST.test(s)) return { kind: "post", post: s };
+    if (s.indexOf(USE_PRODUCT) === 0 && s.length > USE_PRODUCT.length) {
+      return { kind: "product", product: s.slice(USE_PRODUCT.length) };
+    }
+    var hash = s.indexOf("#");
+    if (hash > 0) return { kind: "region", page: s.slice(0, hash), slug: s.slice(hash + 1) };
+    return null;
+  }
+  /* The use a product gives each image it shows. */
+  function productUse(id) { return USE_PRODUCT + id; }
 
   /* "an image", "a video", "an audio file" or "a MIDI file", for a
      sentence about a kind */
@@ -2212,7 +2253,9 @@
       entryProblem: entryProblem, /* what is wrong with a typed entry, or "" */
       text: indexText,         /* the file's text, for a stamp; throws for a refused write */
       stampText: indexStampText,
-      words: indexWords        /* an entry's words, as one string */
+      words: indexWords,       /* an entry's words, as one string */
+      useOf: useOf,            /* one use, as its kind and parts, or null */
+      productUse: productUse   /* "d:<product id>" */
     },
     phrase: phraseOf,          /* one place's words, from its caption and alt */
     wordsOf: wordsOf,          /* what a page's regions say about the site's images */

@@ -148,8 +148,8 @@ project only. It does not repeat the baseline.
   `github.com/HarrisXR-LLC/harrisxrwebengine`. This site takes
   `libraries/harrisxrwebengine/` whole at each upgrade and never edits it in
   place: a fix found here goes into the engine's repository first and comes
-  back as a release. `.localonly/tools/engine_upgrade.py` copies a release in
-  and sets the pin.
+  back as a release. An upgrade follows section 10 of the engine's
+  `README.md`: replace the folder whole, then set the pin.
 
 ### File Map
 
@@ -158,7 +158,7 @@ The site's own files are at the root. The engine is in
 
 Every managed page closes with the same site footer, `footer.site-footer`:
 the About and the Contact sections. Their copy regions are shared, the
-contract test holds the footer byte-identical on every managed page, and
+marker checker holds the footer byte-identical on every managed page, and
 each month page carries a copy that the composer takes from `blog.html`.
 
 | File | Job |
@@ -176,7 +176,6 @@ each month page carries a copy that the composer takes from `blog.html`.
 | `blog/YYMM.html` | Generated month pages. Do not edit these by hand. |
 | `img/seed/`, `img/work/` | Placeholder images and real project images. |
 | `addendum.ini` | Dated notes about this repository that are not rules, one section per note. |
-| `.localonly/` | Local only. Git ignores it, so the suites and tools stay out of the public repository. `tools/e2e/` is the test harness and its fixtures. `fixtures/media/` holds real media files that `make.py` makes once, with their hashes in `manifest.json`; `media_matrix.mjs` reports what each installed browser does with them. `tools/engine_upgrade.py` takes a release of the engine in, `tools/rebuild_blog.mjs` runs the blog's rebuild headlessly and unpacks its bundle into the site, `tools/engine_same.py` proves two copies of the engine are the same, and `tools/gen_placeholders.py` makes the seed images. |
 
 In `libraries/harrisxrwebengine/`:
 
@@ -191,8 +190,9 @@ In `libraries/harrisxrwebengine/`:
 | `blog.js` | The blog reading engine: the tag and the blocks it renders, the stream, the cuts, the month chain and find. `blog.html` and every month page. |
 | `markdown.js` | The Markdown renderer. A post body, and a deep-dive body. |
 | `gallery.js` | The tile packer and the editor's tile consumer. `gallery.html` only. |
-| `tool.js` | The copy editor, image editing, the Markdown bar, and the export. It reaches the blog composer only through the slot the composer fills, `AMH.tool.blog`. |
+| `tool.js` | The copy editor, image editing, the Markdown bar, and the export. It reaches each composer only through the slot that composer fills: `AMH.tool.blog`, and `AMH.tool.downloads` on a site with Downloads. |
 | `publish.js` | The blog composer and the publish bundle. `blog.html` and the month pages, where it fills the editor's slot when it loads. |
+| `downloads.js` | The Downloads engine and its composer: a catalog page, product pages and their files. This site does not turn Downloads on in `site.config.js`, so no page loads it. |
 | `CHANGES.md` | The release notes: each engine release, newest first, with the summary of the commit that made it. |
 
 Each JavaScript trunk is a seven-section manifold. Stretch a trunk to eight
@@ -250,9 +250,13 @@ the page it is on.
   site pins it in `site.config.js`. An upgrade commit changes the engine's
   folder and the pin together, and reads `V0NN - upgrade the engine to X.Y.Z`.
 - The user makes every commit and push. Claude never runs a Git write command.
-- `node .localonly/tools/e2e/e2e_test.mjs` and
-  `py -3 .localonly/tools/e2e/check_markers.py` must both pass before each
-  commit.
+- This site is a static website, and it holds no test file, script or tool.
+  The engine's repository, `harrisxrwebengine`, beside this one, tests it.
+  From that repository,
+  `node .localonly/tests/site_test.mjs --site ../aaron-harris-portfolio`
+  must pass before each commit. It works on a copy and never writes here.
+  A fault the owner chose to keep is in that repository's
+  `.localonly/tests/sites/known.json`, under this site's `siteId`, `amh`.
 - Do not use em dashes in copy for the webpage.
 - `docs/` is in `.gitignore`. It holds the plans, the manual, and the mockups.
 - `CLAUDE.md` is committed. It is not in `.gitignore`, because the rules ship

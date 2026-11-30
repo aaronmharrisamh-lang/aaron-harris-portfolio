@@ -18,8 +18,8 @@
      4. IMAGE REGIONS
 
    Two public surfaces, both listed in section 7: window.edit is the
-   console, and AMH.tool is the editor kit that publish.js and the
-   gallery tile grid build on.
+   console, and AMH.tool is the editor kit that publish.js, downloads.js
+   and the gallery tile grid build on.
 
    AMH.tool.imageRegion, from section 4, is the image-region core. It is
    the largest piece of that kit.
@@ -65,6 +65,9 @@
      edit.after()      view the page with applied edits
      edit.revertAll()  discard every applied edit (confirm)
      edit.clear()      wipe the quicksave slot
+     edit.downloads()  the Downloads composer, on downloads.html
+     edit.downloads.publish(), edit.downloads.rebuild()
+                       write the Downloads draft, or every Downloads page
      edit.help()       print this list
 
    Images: galleries (project carousels + deep-dive drawers) are
@@ -246,12 +249,14 @@
       /* data-ced names the owner of a region:
            "blog"       the blog composer's publish pipeline owns it outright,
                         so the site editor does not register it at all
+           "downloads"  the Downloads composer owns it outright, the same way:
+                        it is the catalog's manifest
            "generated"  the publisher writes it on every publish that changes
                         its input. It is registered, listed and exported like
                         any other region, but never hand-edited: an edit here
                         would be overwritten at the next publish with no warning. */
       var owner = (el.getAttribute && el.getAttribute("data-ced")) || "";
-      if (owner === "blog") return;
+      if (owner === "blog" || owner === "downloads") return;
       /* an image region is not a text region: its live markup is
          runtime-built, so it carries a {src, alt, caption} model instead.
          Which elements are image regions is not decided here - each
@@ -1090,10 +1095,63 @@
     return AMH.images;
   }
 
+  /* THE KEEP LIST. A composer can hold a photo that no image region
+     shows, such as a product's banner in the Downloads draft. It writes
+     the photo's base path here, and photoUsed keeps every path on the
+     list, on every page.
+
+     The list is in the tab's session storage, because the held-photo
+     store is for one tab too. Its shape is { owner: [base path] }, so
+     one composer never writes over the paths of another. */
+  var KEEP_KEY = AMH.site.key("photo-keep");
+  /* The lists this page wrote, in its memory. A page opened from disk can
+     refuse session storage, and the photos on this page must stay held.
+     This page's own list is the newest, so it wins over the stored one. */
+  var keepMemory = {};
+
+  function keepRead() {
+    var raw = null;
+    try { raw = window.sessionStorage.getItem(KEEP_KEY); } catch (err) { return {}; }
+    if (!raw) return {};
+    try {
+      var all = JSON.parse(raw);
+      return (all && typeof all === "object") ? all : {};
+    } catch (err) { return {}; }
+  }
+
+  /* Write one owner's paths, and let go of every photo that nothing
+     names now. Returns false when the tab's storage refused the list:
+     the photos are then kept on this page only. */
+  function keepPhotos(owner, bases) {
+    var all = keepRead();
+    var list = (bases || []).filter(function (b) { return typeof b === "string" && b; });
+    if (list.length) all[owner] = list;
+    else delete all[owner];
+    var ok = true;
+    try {
+      if (Object.keys(all).length) window.sessionStorage.setItem(KEEP_KEY, JSON.stringify(all));
+      else window.sessionStorage.removeItem(KEEP_KEY);
+    } catch (err) { ok = false; }
+    keepMemory[owner] = list;
+    photoPrune();
+    return ok;
+  }
+
+  /* Every base path a composer keeps, as { base: true }. */
+  function keptBases() {
+    var out = {};
+    var all = keepRead();
+    Object.keys(keepMemory).forEach(function (owner) { all[owner] = keepMemory[owner]; });
+    Object.keys(all).forEach(function (owner) {
+      (Array.isArray(all[owner]) ? all[owner] : []).forEach(function (b) { if (b) out[b] = true; });
+    });
+    return out;
+  }
+
   /* Every base path an edit shows: the regions on this page, and the edits
-     waiting for every page. */
+     waiting for every page. A path on the keep list counts as shown. */
   function photoUsed() {
-    var used = {};
+    var used = keptBases();
     function add(src) { if (src) used[engine().baseOf(src)] = true; }
     gals.forEach(function (g) {
       g.model.forEach(function (en) { add(en.src); });
@@ -3281,6 +3339,11 @@
     var note = doc.createElement("div");
     note.className = "ced-modal__status";
     function say(t) { note.textContent = t || ""; }
+    /* A row's action, such as Super Delete, writes its line through tell.
+       The box keeps the line, because the draw after the record is read
+       clears the status, and a press made before then must stay answered. */
+    var told = "";
+    function tell(t) { told = t || ""; say(t); }
 
     var btns = doc.createElement("div");
     btns.className = "ced-modal__btns";
@@ -3300,7 +3363,7 @@
     function copyText(text) {
       var write = navigator.clipboard && navigator.clipboard.writeText
         ? navigator.clipboard.writeText(text) : Promise.reject(new Error("no clipboard"));
-      write.then(function () { say("Copied " + text); }, function () {
+      write.then(function () { tell("Copied " + text); }, function () {
         /* the old way, for a browser that refuses a page the clipboard:
            a selected field and the copy command */
         var field = doc.createElement("textarea");
@@ -3312,7 +3375,7 @@
         var ok = false;
         try { ok = doc.execCommand("copy"); } catch (e) { ok = false; }
         doc.body.removeChild(field);
-        say(ok ? "Copied " + text : "The clipboard was refused. Select and copy: " + text);
+        tell(ok ? "Copied " + text : "The clipboard was refused. Select and copy: " + text);
       });
     }
     /* Where an image is used, one tag for each place, so four places read
@@ -3331,11 +3394,16 @@
           sep.textContent = ", ";
           el.appendChild(sep);
         }
-        var post = /^p[0-9a-z]\d{3}$/.test(u);
-        var tag = doc.createElement(post ? "a" : "span");
+        /* a post and a product are links: to the post, and to the
+           product's page */
+        var kind = I.index.useOf ? I.index.useOf(u) : null;
+        var post = !!kind && kind.kind === "post";
+        var product = !!kind && kind.kind === "product";
+        var tag = doc.createElement(post || product ? "a" : "span");
         if (post) tag.href = at + BLOG_PAGE + "#" + u;
+        if (product) tag.href = at + "downloads/" + encodeURIComponent(kind.product) + ".html";
         tag.className = "ced-image__place";
-        tag.textContent = post ? u : placeWords(u);
+        tag.textContent = post ? u : product ? "Product " + kind.product : placeWords(u);
         el.appendChild(tag);
       });
       return el;
@@ -3631,15 +3699,17 @@
     /* the box is in front of the page: a player on the page stops */
     if (AMH.work && AMH.work.mediaSurface) AMH.work.mediaSurface(box, true);
     dialogUp(done);
-    imagesOpen = { el: box, draw: draw, say: say,
+    imagesOpen = { el: box, draw: draw, say: tell,
                    show: function (key) { showing = key; draw(); } };
     draw();
     say("Reading the record...");
     Promise.all([I.index.load(), I.log.load()]).then(function () {
       if (shut) return;
       /* the draw says the position, or clears the line when the list is
-         whole, so nothing is said after it */
+         whole. A line an action wrote while the record was read is said
+         again after it. */
       draw();
+      if (told) say(told);
       close.focus();
     });
     return imagesOpen;
@@ -3725,19 +3795,22 @@
 
   /* WHERE AN IMAGE IS SHOWN, BY WHO CAN WRITE IT.
 
-     A blog image is only ever in posts, and a site image is only ever in
-     regions: the record's uses are written by two different writers and
-     never mix. So a use is one of three things: a post, a region of this
-     page, and a region of another page.
+     A blog image is only ever in posts. A site image is in regions and in
+     Downloads products. Each kind of use has its own writer, and the
+     writers never mix: see useOf in imagesengine.js. So a use is a post,
+     a product, a region of this page, or a region of another page.
 
-     Only blog.html writes month files, and only the page a region is on
-     can serialize that region, so a Super Delete takes an image out of
-     the surface it is on and names the other surface when there is one. */
+     Only blog.html writes month files, only downloads.html writes product
+     pages, and only the page a region is on can serialize that region. So
+     a Super Delete takes an image out of the surface it is on and names
+     the other surface when there is one. */
   function superDeletePlaces(e) {
-    var out = { posts: [], here: [], away: [], pages: [] };
+    var out = { posts: [], products: [], here: [], away: [], pages: [] };
     (e.used || []).forEach(function (u) {
-      if (/^p[0-9a-z]\d{3}$/.test(u)) { out.posts.push(u); return; }
-      var page = u.slice(0, u.indexOf("#"));
+      var k = engine().index.useOf(u);
+      if (k && k.kind === "post") { out.posts.push(u); return; }
+      if (k && k.kind === "product") { out.products.push(k.product); return; }
+      var page = k ? k.page : u;
       if (page === currentPage()) out.here.push(u);
       else {
         out.away.push(u);
@@ -3745,6 +3818,11 @@
       }
     });
     return out;
+  }
+  /* This page can write product pages: downloads.html, with the
+     Downloads composer on it. */
+  function downloadsSurface() {
+    return !!AMH.tool.downloads && currentPage() === DOWNLOADS_PAGE;
   }
   /* This page can write month files: blog.html, with the composer on it. */
   function blogSurface() {
@@ -3869,6 +3947,18 @@
       say("Wait for the publish to finish.");
       return Promise.resolve(false);
     }
+    /* A composer's draft names this image, so a publish would write a page
+       that names a file the site does not hold. The keep list answers on
+       every page; the Downloads slot answers on a page that loads it. */
+    var dl = AMH.tool.downloads;
+    if (e.base && (keptBases()[e.base] || (dl && dl.holds().indexOf(e.base) !== -1))) {
+      say("The Downloads draft uses this image. Take it out of the draft first, on " + DOWNLOADS_PAGE + ".");
+      return Promise.resolve(false);
+    }
+    if (dl && dl.busy()) {
+      say("Wait for the Downloads publish to finish.");
+      return Promise.resolve(false);
+    }
     /* An index or a log the editor must not write stops this before a
        file moves: the files would leave, and the index would still name
        them. The box loaded both before it drew this row. */
@@ -3880,6 +3970,11 @@
     if (places.posts.length && !blogSurface()) {
       say(name + " is also used on " + BLOG_PAGE + ". Open " + BLOG_PAGE +
         " to take it out there first.");
+      return Promise.resolve(false);
+    }
+    if (places.products.length && !downloadsSurface()) {
+      say(name + " is also used by the Downloads product " + joinWords(places.products) + ". Open " +
+        DOWNLOADS_PAGE + " to take it out there first.");
       return Promise.resolve(false);
     }
     if (places.away.length) {
@@ -3894,6 +3989,10 @@
       if (places.posts.length) {
         lines.push("It is taken out of " + joinWords(places.posts) + ", and " +
           (places.posts.length === 1 ? "that post is" : "those posts are") + " written again.");
+      } else if (places.products.length) {
+        lines.push("It is taken out of the product " + joinWords(places.products) + ", and the catalog " +
+          "and every product page are written again.");
+        if (places.here.length) lines.push("It is taken out of " + joinWords(hereNames(places)) + " on this page too.");
       } else if (places.here.length) {
         var shown = regionsShowing(e.base);
         lines.push("It is taken out of " + joinWords(hereNames(places)) + ", and this page is saved.");
@@ -3928,6 +4027,35 @@
               if (!rec.wrote || !rec.wrote.length) return null;
               /* the posts are written by now: a move that stops is said on
                  the Done step with the posts, and not as a failed rebuild */
+              return superDeleteMove(e).then(function (out) {
+                rec.superDeleted = { name: name, moved: out.moved, wrote: out.written };
+              }, function (err) {
+                rec.superDeleteFailed = { name: name, why: err && err.message ? err.message : String(err) };
+              });
+            }
+          }).then(function (rec) {
+            if (!rec || !rec.wrote || !rec.wrote.length) {
+              say("Nothing was written, so nothing moved.");
+              return false;
+            }
+            if (rec.superDeleteFailed) { say(rec.superDeleteFailed.why); return false; }
+            if (box) { box.show("deleted"); box.say("Super deleted " + name + "."); }
+            return true;
+          });
+        }
+        /* THE PRODUCTS, THROUGH A DOWNLOADS REBUILD.
+           The rebuild writes the catalog and every product page without
+           the image, and the files move between its write and its Done
+           step, as they do for a post. A region of this page that shows
+           the image loses it first, and the rebuild carries that edit. */
+        if (places.products.length) {
+          if (places.here.length) superDeleteHere(e.base);
+          say("Rebuilding " + DOWNLOADS_PAGE + " without " + name + "...");
+          return AMH.tool.downloads.rebuild({
+            without: e.base,
+            name: name,
+            after: function (rec) {
+              if (!rec.wrote || !rec.wrote.length) return null;
               return superDeleteMove(e).then(function (out) {
                 rec.superDeleted = { name: name, moved: out.moved, wrote: out.written };
               }, function (err) {
@@ -8532,20 +8660,33 @@
   var IDB_NAME = AMH.site.key("editor"), IDB_STORE = "repo", IDB_KEY = "folder";
   var repoOffered = {};      /* a remembered folder is offered once per mode, per load */
 
+  /* An open of the database that has no answer by then has failed.
+     A browser can freeze a page while it makes the database, for its
+     back-forward cache, and every later open then waits for no answer. */
+  var IDB_WAIT_MS = 10000;
+
   /* name and store default to the folder's own database. The held photos
      keep a database of their own, so neither can block the other's upgrade
-     and clearing one never touches the other. */
+     and clearing one never touches the other. An open with no answer after
+     IDB_WAIT_MS is refused, as a refused open is, and a connection that
+     comes after that is closed unused. */
   function idbOpen(name, store) {
     return new Promise(function (resolve, reject) {
       if (typeof indexedDB === "undefined" || !indexedDB) {
         reject(new Error("this browser keeps no IndexedDB"));
         return;
       }
+      var late = false;
+      var timer = window.setTimeout(function () {
+        late = true;
+        reject(new Error("the browser's storage did not answer in " + IDB_WAIT_MS / 1000 + " seconds"));
+      }, IDB_WAIT_MS);
+      var answered = function () { window.clearTimeout(timer); return !late; };
       var q = indexedDB.open(name || IDB_NAME, 1);
       q.onupgradeneeded = function () { q.result.createObjectStore(store || IDB_STORE); };
-      q.onsuccess = function () { resolve(q.result); };
-      q.onerror = function () { reject(q.error || new Error("IndexedDB refused")); };
-      q.onblocked = function () { reject(new Error("IndexedDB blocked")); };
+      q.onsuccess = function () { if (answered()) resolve(q.result); else q.result.close(); };
+      q.onerror = function () { if (answered()) reject(q.error || new Error("IndexedDB refused")); };
+      q.onblocked = function () { if (answered()) reject(new Error("IndexedDB blocked")); };
     });
   }
   function idbDo(mode, run, name, store) {
@@ -8633,8 +8774,10 @@
           theirs + "\", and this page is siteId \"" + mine + "\"." };
       }
       return handle.getFileHandle(first).then(function () {
-        if (CONFIG.blog === false) return { ok: true, why: "It is this site, siteId " + mine + "." };
-        return repoStamp(handle);
+        var blogSaid = CONFIG.blog === false
+          ? Promise.resolve({ ok: true, why: "It is this site, siteId " + mine + "." })
+          : repoStamp(handle);
+        return CONFIG.downloads === true ? blogSaid.then(function (v) { return catalogStamp(handle, v); }) : blogSaid;
       }, function () {
         return { ok: false, why: "It holds this site's " + SITE_FILE + " and no " + first + "." };
       });
@@ -8661,6 +8804,24 @@
     }, function () {
       return { ok: true, why: "It is this site. Its blog page could not be read." };
     });
+  }
+  /* The catalog's stamp in the folder's downloads.html against the stamps
+     this page knows: the saved catalog's, and a Downloads publish that
+     waits. The Downloads slot names them; a page without the slot knows
+     no catalog, and adds nothing to the verdict v. */
+  function catalogStamp(handle, v) {
+    var dl = AMH.tool.downloads;
+    var known = dl && dl.stamps ? dl.stamps() : [];
+    if (!known.length) return v;
+    return repoText(handle, DOWNLOADS_PAGE).then(function (text) {
+      var m = /id="downloadsManifest"[\s\S]*?"stamp"\s*:\s*"([0-9a-z]*)"/.exec(String(text));
+      if (!m) return v;
+      if (known.indexOf(m[1]) !== -1) return v;
+      return { ok: v.ok, warn: true, why: v.why + " Its catalog page is from a DIFFERENT Downloads publish: " +
+        "the folder says " + (m[1] || "no stamp") + " and this page knows " +
+        known.map(function (s) { return s || "no stamp"; }).join(" or ") +
+        ". Check it is the clone you mean before you publish." };
+    }, function () { return v; });
   }
 
   /* ---------------- writing back into the repo folder ----------------
@@ -8741,12 +8902,29 @@
       });
   }
 
+  /* The order a bundle is written in. rank(path) gives a number, and a
+     file with a lower number is written first. Files of one rank are
+     written in sorted order. With no rank the order is sorted, which is
+     the order every bundle had before a rank existed.
+
+     A composer ranks its files so that no page is written before a page
+     or a file it links to. A write that stops then leaves no link to a
+     file that is not there. */
+  function writeOrder(names, rank) {
+    var sorted = names.slice().sort();
+    if (!rank) return sorted;
+    return sorted.map(function (name, at) { return { name: name, rank: rank(name), at: at }; })
+      .sort(function (a, b) { return a.rank - b.rank || a.at - b.at; })
+      .map(function (one) { return one.name; });
+  }
+
   /* Write every file of a bundle, in a fixed order so a failure leaves a
      state that can be described. Resolves with the paths written. The
-     caller must have picked the folder first. */
-  function writeRepo(files) {
+     caller must have picked the folder first. rank is optional: see
+     writeOrder. */
+  function writeRepo(files, rank) {
     if (!repoWriteDir) return Promise.reject(errObj("BLG-E12", "no folder was picked"));
-    var names = Object.keys(files).sort();
+    var names = writeOrder(Object.keys(files), rank);
     var written = [];
     return names.reduce(function (chain, name) {
       return chain.then(function () {
@@ -9803,8 +9981,13 @@
 
      An edit to a region on the page being viewed is never optional. It is on
      screen, it was edited, and a splice that cannot find it means something
-     is wrong that the user needs to hear about. */
-  var OPTIONAL_SLUGS = { "blog-highlights": 1 };
+     is wrong that the user needs to hear about.
+
+     A quiet slot is skipped without a word. The home page's sample of the
+     Downloads catalog is staged at every Downloads write and every blog
+     write, and a site that shows no sample keeps its home page as it is. */
+  var OPTIONAL_SLUGS = { "blog-highlights": 1, "downloads-highlights": 1 };
+  var QUIET_SLUGS = { "downloads-highlights": 1 };
   function optionalSlug(slug) { return !!(SHARED_SLUGS[slug] || OPTIONAL_SLUGS[slug]); }
 
   function spliceStaged(src, edits, galleries, extras) {
@@ -9820,8 +10003,9 @@
       if (out === null) (optionalSlug(slug) ? skipped : failed).push(slug);
       else src = out;
     });
-    if (skipped.length) {
-      console.warn("[site editor] this page does not carry: " + skipped.join(", ") +
+    var said = skipped.filter(function (slug) { return !QUIET_SLUGS[slug]; });
+    if (said.length) {
+      console.warn("[site editor] this page does not carry: " + said.join(", ") +
         " - skipped, the rest of the page is written as normal.");
     }
     Object.keys(galleries || {}).forEach(function (slug) {
@@ -10057,6 +10241,272 @@
     return new Blob(chunks, { type: "application/zip" });
   }
 
+  /* ---------------- the composers' kit ----------------
+
+     A composer writes whole files. The blog writes its month pages, and
+     Downloads writes its product pages. Both need the same jobs, and a
+     site with no blog does not load publish.js, so the jobs are here, on
+     every page:
+
+       liftChrome         the header and the footer of a managed page,
+                          with each path written for the page that
+                          carries them
+       generatedLine      the first comment of every generated file
+       sitemapText        sitemap.xml
+       robotsText         robots.txt, which names the sitemap
+       carryEditedPages   each managed page with an edit waiting, into
+                          the composer's bundle
+       deliver            a bundle into the repo folder or into a zip
+
+     Rule: the bytes these write are a contract. A change here must leave
+     every month page, the sitemap and robots.txt as they were. A rebuild
+     before the change and after it proves it.
+     ------------------------------------------------------------ */
+
+  /* One block of a page's source, from the first open to the close after
+     it, or "" when the page has none. */
+  function cutBlock(src, open, close) {
+    var a = src.indexOf(open);
+    if (a === -1) return "";
+    var b = src.indexOf(close, a);
+    if (b === -1) return "";
+    return src.slice(a, b + close.length);
+  }
+
+  /* The src and href paths of a block that page from holds, written for
+     page to. Both are paths from the site root, so a block can move to a
+     page at any depth.
+
+     These stay as they are, because they mean the same on every page: an
+     empty value, a fragment, a query, a path from the server's root, and
+     an address with a scheme. */
+  function liftPaths(html, from, to) {
+    var up = AMH.site.prefixOf(to);
+    return html.replace(/\b(src|href)="([^"]*)"/g, function (all, at, value) {
+      if (!value || /^[#?\/]/.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value)) return all;
+      return at + '="' + up + AMH.site.fromPage(from, value) + '"';
+    });
+  }
+
+  /* The site's chrome, cut whole out of a managed page's source, for a
+     page the composer generates. The managed page is from, and the page
+     that gets the chrome is to.
+
+     A generated page cannot carry marked regions. It can carry their
+     bytes. The editor holds the shared regions byte-identical on every
+     managed page, so the chrome of one is the chrome of all. A rename in
+     the editor reaches a generated page when the composer writes that
+     page again.
+
+     A page with no site footer gives its contact section instead, so a
+     site that has not added a footer keeps the block it had. */
+  function liftChrome(src, from, to) {
+    return {
+      progress: cutBlock(src, '<div class="progress"', "</div>"),
+      header: liftPaths(cutBlock(src, '<header class="site-header"', "</header>"), from, to),
+      scrim: cutBlock(src, '<div class="nav-overlay"', "</div>"),
+      footer: liftPaths(cutBlock(src, '<footer class="site-footer"', "</footer>") ||
+        cutBlock(src, '<section class="contact"', "</section>"), from, to)
+    };
+  }
+
+  /* Today, as a generated file states it: 2026-11-26. */
+  function isoDay() { return new Date().toISOString().slice(0, 10); }
+
+  /* The one comment every generated file opens with. by names the writer,
+     such as "blog.html publish engine". The stamp ties the file to the
+     publish that wrote it. */
+  function generatedLine(by, stamp) {
+    return "GENERATED by the " + by + " on " + isoDay() +
+      "; stamp:" + stamp + "; hand edits are overwritten";
+  }
+
+  /* The public address of a page. The home page is the site root: its
+     canonical address is the bare domain, and a sitemap that named
+     index.html as well would give a search engine two addresses for one
+     page. */
+  function pageUrl(base, path) {
+    return path === "index.html" ? base : base + path;
+  }
+
+  /* sitemap.xml: every managed page, then each generated page in the
+     order the composer gives them. The blog gives its month pages, and
+     Downloads gives its product pages.
+
+     The managed pages come from the page list. That list is the one
+     place a page is declared, so a page cannot be added to the site and
+     left out of the sitemap. */
+  function sitemapText(base, generated, stamp, by) {
+    var iso = isoDay();
+    var urls = MANAGED_PAGES.map(function (pg) {
+      return "  <url><loc>" + pageUrl(base, pg.path) + "</loc><lastmod>" + iso + "</lastmod></url>";
+    });
+    (generated || []).forEach(function (path) {
+      urls.push("  <url><loc>" + base + path + "</loc><lastmod>" + iso + "</lastmod></url>");
+    });
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      "<!-- " + generatedLine(by, stamp) + " -->\n" +
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+      urls.join("\n") + "\n</urlset>\n";
+  }
+
+  /* robots.txt. It lets every crawler in and names the sitemap. */
+  function robotsText(base, stamp, by) {
+    return "# " + generatedLine(by, stamp) + "\n" +
+      "User-agent: *\nAllow: /\nSitemap: " + base + "sitemap.xml\n";
+  }
+
+  /* Every managed page with an edit waiting, into a composer's bundle.
+     The page being viewed is left out: the composer writes it, because
+     only the composer has its spliced source. Resolves the paths added.
+
+     A page whose bytes come back unchanged is left out too. An unchanged
+     file in a diff is noise, and noise stops a diff from being read.
+
+     A page that cannot be read or spliced is reported and left out, and
+     the bundle goes on. The composer's own work is what the owner came to
+     do. opts.lost is the sentence that says so, and opts.tag names the
+     composer in the console.
+
+     A page that shows a photo the editor holds carries the photo too, or
+     the bundle would point at a file it does not have. */
+  function carryEditedPages(files, opts) {
+    opts = opts || {};
+    var tag = "[" + (opts.tag || "site editor") + "] ";
+    var here = currentPage();
+    var paths = changedPages().filter(function (path) { return path !== here; });
+    var enc = new TextEncoder();
+    var carried = [];
+    return Promise.all(paths.map(function (path) {
+      return Promise.all([pristine(path), buildPage(path)])
+        .then(function (both) {
+          if (both[1].text === both[0]) return;
+          files[path] = enc.encode(both[1].text);
+          carried.push(path);
+        }, function (err) {
+          console.warn(tag + path + " could not be written (" + err.message +
+            ") and is left out of the bundle." + (opts.lost ? " " + opts.lost : ""));
+        });
+    })).then(function () {
+      return photoFiles(carried).then(function (held) {
+        Object.keys(held).forEach(function (src) { files[src] = held[src]; });
+      }, function (err) {
+        console.warn(tag + "the photos those pages show could not be read (" +
+          (err && err.message ? err.message : err) + "). Save them from the site editor.");
+      });
+    }).then(function () { return carried; });
+  }
+
+  /* The two ways a bundle reaches the repo. The words are permanent: a
+     composer remembers the last route under them. */
+  var ROUTE = { zip: "zip", folder: "folder" };
+
+  /* The most a bundle that carries a large file can hold. The browser
+     builds a bundle whole in memory, the zip and the folder write alike,
+     so a large file is read, held and written at once. The number is a
+     budget for the browsers the site is edited in, and not a limit any
+     host sets. */
+  var BUNDLE_MAX_MB = 256;
+
+  /* Put a built bundle where the owner chose: record.route is "zip" or
+     "folder". The zip is one download. The folder write asks for the
+     folder when the page has none, and writes each file in turn.
+
+     A folder write that fails falls back to the zip, and the record says
+     so. The bundle is built by then, and losing it because a browser
+     refused a permission would be the worst of both routes.
+
+     What it writes into the record: route, wrote, fellBack, moved, and
+     partial when a folder write stopped partway. A folder write also
+     moves record.orphans, the files the bundle itself left behind, into
+     deletethese/.
+
+     opts, all optional:
+       tag    the composer's name in the console, such as "blog"
+       note   the composer's trace, which hears "deliver"
+       rank   the write order on the folder route: see writeOrder */
+  function deliver(files, names, zipName, record, opts) {
+    opts = opts || {};
+    var tag = "[" + (opts.tag || "site editor") + "] ";
+    var order = writeOrder(names, opts.rank);
+    (opts.note || note)("deliver", { route: record.route, files: names.length });
+    var asZip = function () {
+      downloadFile(zipName, zipStore(names.map(function (n) {
+        return { name: n, bytes: files[n] };
+      })));
+      record.route = ROUTE.zip;
+      record.wrote = [];
+    };
+    if (record.route !== ROUTE.folder) {
+      asZip();
+      return Promise.resolve();
+    }
+    var send = {};
+    names.forEach(function (n) { send[n] = files[n]; });
+    var pick = repoWriteReady()
+      ? Promise.resolve(true)
+      : pickRepoWrite().then(function (handle) { return !!handle; });
+    return pick.then(function (got) {
+      if (!got) {                       /* the picker was closed: no choice was made */
+        asZip();
+        record.fellBack = "The folder was not chosen, so the bundle was downloaded instead.";
+        return;
+      }
+      return writeRepo(send, opts.rank).then(function (written) {
+        record.wrote = written;
+        console.info(tag + "written into the repo folder:\n  " + written.join("\n  "));
+        /* the bytes are on disk now, so the engine stops holding them */
+        if (AMH.images) AMH.images.saved(written);
+        /* A folder can move a file, so what this bundle itself left behind
+           goes into deletethese/ rather than onto a list for the owner.
+           Nothing else is touched. An image nothing uses stays on the
+           site, until Super Delete. */
+        if (!record.orphans || !record.orphans.length) return;
+        return repoMove(record.orphans).then(function (moved) {
+          record.moved = moved || [];
+          if (record.moved.length) {
+            console.info(tag + "moved into deletethese/:\n  " + record.moved.join("\n  "));
+          }
+        }, function () { record.moved = []; });
+      });
+    }, function (err) {
+      asZip();
+      record.fellBack = (err && err.message ? err.message : String(err)) +
+        " The bundle was downloaded instead.";
+      console.warn(tag + "folder write refused: " + record.fellBack);
+    }).then(null, function (err) {
+      /* A write that stopped partway leaves real files in the folder. They
+         are named apart from the zip that follows, so the owner knows the
+         folder holds a part of the bundle and the zip holds all of it. The
+         held files are kept: a zip is not proof that they arrived. */
+      var done = (err && err.written) || [];
+      /* the folder's part is recorded before the zip is made, so a zip
+         that fails cannot take that record with it */
+      if (done.length) record.partial = { wrote: done.slice(), stopped: order[done.length] || "" };
+      try {
+        asZip();
+      } catch (zipErr) {
+        /* The zip failed as well, after the folder took part of the
+           bundle. The delivery is not complete, and the error names the
+           files the folder holds. With no part written, the zip's own
+           error is the whole story. */
+        if (!record.partial) throw zipErr;
+        var fail = new Error("The zip that should hold the whole bundle could not be made: " +
+          (zipErr && zipErr.message ? zipErr.message : String(zipErr)));
+        fail.partial = record.partial;
+        throw fail;
+      }
+      if (record.partial) {
+        record.fellBack = "The folder write stopped at " + (record.partial.stopped || "a file") + " after " +
+          done.length + " file" + (done.length === 1 ? "" : "s") + ". The zip holds the whole bundle.";
+      } else {
+        record.fellBack = (err && err.message ? err.message : String(err)) +
+          " The bundle was downloaded instead.";
+      }
+      console.warn(tag + "folder write failed: " + record.fellBack);
+    });
+  }
+
   /* ==========================================================
      7. PUBLIC API
      ----------------------------------------------------------
@@ -10108,6 +10558,8 @@
       /* and the work that is built and not yet uploaded goes on screen
          with them: the layer is the author's, so it waits for the editor */
       if (AMH.tool.blog) AMH.tool.blog.staged();
+      /* the Downloads controls, and the draft's cards, go on the page */
+      if (AMH.tool.downloads && AMH.tool.downloads.editor) AMH.tool.downloads.editor(true);
       console.info("[site editor] ON - click a badge (or a row in the panel) to edit. edit.help() lists commands.");
     } else {
       AMH.tool.editPost = null;
@@ -10117,6 +10569,8 @@
       Array.prototype.forEach.call(
         doc.querySelectorAll(".bs-retry, .bs-newpost"),
         function (b) { b.remove(); });
+      /* the Downloads controls go, and the catalog shows what is published */
+      if (AMH.tool.downloads && AMH.tool.downloads.editor) AMH.tool.downloads.editor(false);
       if (viewing === "before") api.after();   /* never leave the page showing the before view */
       /* unfilled (+) slots are editor scaffolding - never leave their
          "Drop image here" tiles in the visitor-facing carousels */
@@ -10497,6 +10951,75 @@
     return AMH.tool.blog.trace(on);
   };
 
+  /* THE DOWNLOADS COMPOSER. It is downloads.js, reached through its slot,
+     AMH.tool.downloads, which it fills when it loads. It works on the
+     catalog page only, because the catalog holds the manifest. A product
+     page is generated and cannot save, so its controls, and these
+     commands on any other page, open the catalog page with ?edit= in the
+     address. The catalog page answers the address once. */
+  var DOWNLOADS_PAGE = "downloads.html";
+  var NO_DOWNLOADS = "This site has no Downloads.";
+  var DOWNLOADS_ELSEWHERE = "the Downloads composer lives on " + DOWNLOADS_PAGE;
+
+  /* The catalog page with one question in its address. */
+  function downloadsAway(what, words) {
+    location.href = AMH.site.prefix() + DOWNLOADS_PAGE + "?edit=" + encodeURIComponent(what);
+    return "opening " + DOWNLOADS_PAGE + " " + words;
+  }
+  /* "" when the composer can open on this page, or why it cannot. */
+  function downloadsRefused() {
+    if (!AMH.tool.downloads) {
+      return "downloads.js did not load on this page, so it has no Downloads composer. Reload the page.";
+    }
+    return "";
+  }
+
+  api.downloads = function () {
+    var why = engineRefused();
+    if (why) return why;
+    if (CONFIG.downloads !== true) return NO_DOWNLOADS;
+    if (currentPage() !== DOWNLOADS_PAGE) return downloadsAway("new", "for a new product");
+    why = downloadsRefused();
+    if (why) return why;
+    injectStyles();
+    scan();
+    armGuard();
+    AMH.tool.downloads.open(null, "");
+    return "Downloads composer open";
+  };
+  /* edit.downloads.edit("snes-game-maker") - or press Edit on a card */
+  api.downloads.edit = function (id) {
+    var why = engineRefused();
+    if (why) return why;
+    if (CONFIG.downloads !== true) return NO_DOWNLOADS;
+    if (!id) return "name the product: edit.downloads.edit(\"product-id\")";
+    if (currentPage() !== DOWNLOADS_PAGE) return downloadsAway(String(id), "on " + id);
+    why = downloadsRefused();
+    if (why) return why;
+    injectStyles();
+    scan();
+    armGuard();
+    return AMH.tool.downloads.open(String(id), "");
+  };
+  /* The two commands that write. Each opens the composer's own box on the
+     catalog page, which asks for the route: the repo folder or a zip. */
+  function downloadsWrite(job, arg) {
+    var why = engineRefused();
+    if (why) return why;
+    if (CONFIG.downloads !== true) return NO_DOWNLOADS;
+    if (currentPage() !== DOWNLOADS_PAGE) return DOWNLOADS_ELSEWHERE;
+    why = downloadsRefused();
+    if (why) return why;
+    if (!active) api();
+    if (!active) return "the editor did not open, so nothing was written";
+    return AMH.tool.downloads[job](arg);
+  }
+  /* the draft into the site: the catalog, the product pages, the files */
+  api.downloads.publish = function () { return downloadsWrite("publish"); };
+  /* the catalog's regions and every product page written again from the
+     saved catalog, with the current chrome; no draft is applied */
+  api.downloads.rebuild = function () { return downloadsWrite("rebuild", {}); };
+
   api.help = function () {
     console.info(
       "edit()            toggle editor mode\n" +
@@ -10509,6 +11032,10 @@
       "edit.blog.edit(id) edit a published post (also: panel/stream buttons)\n" +
       "edit.blog.rebuild() re-render all month files with current chrome\n" +
       "edit.blog.trace(true) print every read, splice and write of the next publish\n" +
+      "edit.downloads()  open the Downloads composer on a new product (downloads.html)\n" +
+      "edit.downloads.edit(id) open the Downloads composer on one product\n" +
+      "edit.downloads.publish() publish the Downloads draft (downloads.html)\n" +
+      "edit.downloads.rebuild() write the catalog and every product page again\n" +
       "edit.before()     view page as published\n" +
       "edit.after()      view page with your edits\n" +
       "edit.revertAll()  discard every applied edit\n" +
@@ -10528,7 +11055,8 @@
          they are invisible from here, which is exactly when a guard earns its
          keep. Navigating within the site is not a beforeunload. */
       if (dirty() || pendingCount().changes ||
-          (AMH.tool.blog && AMH.tool.blog.dirty())) {
+          (AMH.tool.blog && AMH.tool.blog.dirty()) ||
+          (AMH.tool.downloads && AMH.tool.downloads.dirty())) {
         e.preventDefault(); e.returnValue = "";
       }
     });
@@ -10797,9 +11325,54 @@
   AMH.tool.blog = AMH.tool.blog || null;
   AMH.tool.blogRegister = function (hooks) { AMH.tool.blog = hooks || null; };
 
+  /* AMH.tool.downloads, AMH.tool.downloadsRegister(hooks)
+     The Downloads composer, when this page loads downloads.js, and the
+     call it makes to say so. Null on a site without the downloads
+     setting. This file reads the slot and never names the composer. The
+     hooks, each the composer's own:
+
+       open(id, tab)    the composer, on a new product when id is null, or
+                        on product id, at one tab ("" for the first)
+       editor(on)       the editor turned on or off: the composer draws its
+                        controls on this page, or takes them away
+       dirty()          true while the composer holds work that no publish
+                        has delivered
+       busy()           true while a publish or a rebuild runs
+       holds()          the base paths of the images the draft names
+       publish()        the draft into the site, in one bundle
+       rebuild(opts)    the catalog and every product page written again
+                        from the saved catalog. opts.without is an image's
+                        base path to take out of every product first, and
+                        opts.after(record) runs once the bundle is written:
+                        Super Delete moves the image's files there
+       stamps()         the catalog stamps this page knows: the saved one,
+                        and the one of a publish that waits
+
+     The blog's publish asks six more, on blog.html. Call ready() first
+     in each blog write; it reads the catalog that the others answer from:
+     the catalog of a Downloads publish that waits, or else the site's.
+
+       ready()          a promise: the catalog is read
+       paths()          the product pages, for the sitemap
+       uses(rec)        an image index record, with every product use
+       logPages(posts, tags)
+                        a promise of { path: bytes }: each product page
+                        whose Development Log can change. posts is the post
+                        table after the write, and tags the tags it changed,
+                        or null for every product with a tag
+       waits()          true while a Downloads publish waits, which holds
+                        the catalog page, so a blog bundle leaves it out
+       highlights()     a promise of { page, slug, html }: the home page's
+                        sample of the catalog, for the blog to stage, so a
+                        blog bundle and a Downloads bundle write the same
+                        region; or null when the site has no home page to
+                        hold one */
+  AMH.tool.downloads = AMH.tool.downloads || null;
+  AMH.tool.downloadsRegister = function (hooks) { AMH.tool.downloads = hooks || null; };
+
   /* ---------------- the editor kit ----------------
-     What a trunk that extends the editor is allowed to use. publish.js and
-     gallery.js are its two consumers.
+     What a trunk that extends the editor is allowed to use. publish.js,
+     downloads.js and gallery.js are its three consumers.
 
      These are internals, not console commands. They may be renamed with
      their consumers. The rule that keeps them honest is that this file
@@ -10846,6 +11419,19 @@
   AMH.tool.zip = zipStore;                 /* STORE zip writer */
   AMH.tool.zipCheck = zipCheck;            /* what a classic zip cannot say, or "" */
   AMH.tool.download = downloadFile;        /* hand a file to the browser */
+  /* The composers' kit, from the end of section 6. publish.js and
+     downloads.js both write their generated files with it. */
+  AMH.tool.liftChrome = liftChrome;        /* a managed page's chrome, for a generated page */
+  AMH.tool.liftPaths = liftPaths;          /* a block's paths, from one page for another */
+  AMH.tool.isoDay = isoDay;                /* today, as a generated file states it */
+  AMH.tool.generatedLine = generatedLine;  /* a generated file's first comment */
+  AMH.tool.sitemapText = sitemapText;      /* sitemap.xml */
+  AMH.tool.robotsText = robotsText;        /* robots.txt */
+  AMH.tool.carryEditedPages = carryEditedPages; /* managed pages with an edit, into a bundle */
+  AMH.tool.ROUTE = ROUTE;                  /* the two routes' words, "zip" and "folder" */
+  AMH.tool.BUNDLE_MAX_MB = BUNDLE_MAX_MB;  /* the most one bundle with a large file holds */
+  AMH.tool.writeOrder = writeOrder;        /* the order a folder write takes */
+  AMH.tool.deliver = deliver;              /* a bundle into the folder or into a zip */
   AMH.tool.escAttr = escAttr;          /* a consumer's serializer needs it */
   AMH.tool.stamp = stamp;                  /* six characters that name a publish */
   AMH.tool.error = errObj;                 /* an Error that carries a BLG code */
@@ -10885,6 +11471,49 @@
      image being edited, or one of its own dialogs. A consumer with its own
      Escape rule asks before it acts, so the two never fight over one key. */
   AMH.tool.modalOpen = function () { return !!(openRegion || dialogStack.length); };
+
+  /* THE DIALOG KIT, for a composer that draws its own boxes.
+
+     ask(o)          one question in a box of its own; see askBox. Resolves
+                     true for the move and false for the way out.
+     dialogUp(esc)   a box is in front: Escape calls esc until dialogDown.
+     dialogDown(esc) that box is gone.
+
+     A box that joins the stack answers Escape in turn with the editor's
+     own boxes, so one key never closes two boxes. */
+  AMH.tool.ask = askBox;
+  AMH.tool.dialogUp = dialogUp;
+  AMH.tool.dialogDown = dialogDown;
+
+  /* keepPhotos(owner, bases) names the photos a composer holds outside any
+     image region; see the keep list in section 4. kept() is every path on
+     the list. */
+  AMH.tool.keepPhotos = keepPhotos;
+  AMH.tool.kept = keptBases;
+
+  /* ONE TEXT REGION, written by a composer: the same write a chip's Apply
+     makes, so the edit waits with the editor's other edits, and a shared
+     region is staged for every page. html is the region's new inner HTML.
+     Returns true when the region now differs from the file, false when it
+     matches the file, and null when this page has no such region or the
+     region is generated. */
+  AMH.tool.applyText = function (slug, html) {
+    scan();
+    var r = regionBySlug(slug);
+    if (!r || r.generated) return null;
+    var edited = applyRegion(r, html);
+    refreshRegionRows();
+    refreshDirtyUI();
+    requestReposition();
+    if (edited) armGuard();
+    return edited;
+  };
+  /* A text region's inner HTML as the page shows it now, or null. */
+  AMH.tool.regionText = function (slug) {
+    scan();
+    var r = regionBySlug(slug);
+    return r ? r.current : null;
+  };
 
   /* Register the writing surface the toolbar should target while it is on
      screen. The function returns the element, or null when it is not. */

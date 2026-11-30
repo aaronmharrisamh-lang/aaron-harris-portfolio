@@ -2,7 +2,8 @@
    engine.css - the style of everything the engine draws or drives:
    the base its parts stand on, the carousel, the gallery grid, the
    lightbox and the drawer, the Latest block, the reveal, the blog
-   stream and its month pages, and the players.
+   stream and its month pages, the players, and the Downloads catalog
+   and its product pages.
 
    Every page links this file first and the host's site.css second,
    so a host rule wins a tie. The editor injects its own rules into
@@ -20,9 +21,10 @@
    changing a single declaration.
 
    Sections:
-     1. FOUNDATION                  4. OVERLAYS
-     2. CAROUSEL                    5. LATEST
-     3. GALLERY                     6. REVEAL AND BLOG
+     1. FOUNDATION                  5. LATEST
+     2. CAROUSEL                    6. REVEAL AND BLOG
+     3. GALLERY                     7. DOWNLOADS
+     4. OVERLAYS
    ============================================================ */
 
 /* ============================================================
@@ -2088,3 +2090,355 @@ a.bs-post__when:hover { color: var(--accent-bright); }
 .blog-post__body > * + * { margin-top: .9rem; }
 .blog-post__body h3 { margin-top: 1.6rem; font-size: 1.05rem; font-weight: 800; color: var(--text); }
 .blog-post__body a:not(.textlink) { color: var(--accent); }
+
+/* ============================================================
+   7. DOWNLOADS
+   ------------------------------------------------------------
+   The catalog on downloads.html, and each product page in
+   downloads/, which downloads.js writes. The theme tokens paint
+   both, so a product page reads as a page of the site that hosts
+   it: the home page's buttons, its hover, and its easing.
+
+   Every name here starts with dl-. The engine already uses
+   "project" for a card on the home page.
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   THE PAGE
+   ------------------------------------------------------------
+   The site header is fixed, so the page starts below it, as a month
+   page does. It uses the header's unscrolled height, for the reason
+   given at .blog-wrap. */
+.dl-page { padding-block: calc(var(--header-top, 84px) + var(--gutter)) var(--section-pad); }
+.dl-page--product { width: 100%; max-width: var(--maxw); margin-inline: auto; padding-inline: var(--gutter); }
+.dl-page__head { max-width: 60ch; margin-bottom: clamp(1.8rem, 4.5vw, 3rem); }
+.dl-page__head h1 {
+  font-size: clamp(2rem, 4.4vw, 2.9rem);
+  font-weight: 800; letter-spacing: -.02em; line-height: 1.08;
+}
+.dl-page__lede { margin-top: 1rem; color: var(--muted); font-size: clamp(1rem, 1.4vw, 1.18rem); }
+.dl-empty { padding: 1.1rem 1.2rem; color: var(--muted); }
+.dl-icon { width: 1.05em; height: 1.05em; flex: none; }
+
+/* the frame every list and every section on a product page sits in */
+.dl-panel {
+  overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel);
+}
+/* A panel clips what is inside it to its round corners, so a focus ring
+   inside one is drawn inward, where the clip cannot cut it. */
+.dl-panel :focus-visible { outline-offset: -3px; }
+
+.dl-badge {
+  display: inline-flex; align-items: center;
+  padding: .12rem .6rem;
+  border: 1px solid var(--accent-glow); border-radius: 999px;
+  background: var(--accent-faint); color: var(--accent-bright);
+  font-size: .72rem; font-weight: 700; letter-spacing: .04em; line-height: 1.5;
+}
+
+/* ------------------------------------------------------------
+   BUTTONS
+   ------------------------------------------------------------
+   The home page's shape: a pill that lifts, takes the accent on its
+   edge and glows a little under the pointer. */
+.dl-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
+  min-height: 44px; padding: .7rem 1.25rem;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel); color: var(--text);
+  font: inherit; font-size: .92rem; font-weight: 700; letter-spacing: .02em; line-height: 1.2;
+  white-space: nowrap; cursor: pointer;
+  transition: transform .4s var(--ease), border-color .4s, background .4s, box-shadow .4s;
+}
+.dl-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 14px 36px -16px var(--accent-glow);
+}
+.dl-btn:disabled {
+  opacity: .4; cursor: default;
+  transform: none; box-shadow: none; border-color: var(--line);
+}
+.dl-btn--primary { border-color: var(--accent); background: var(--accent); color: var(--bg-deep); }
+.dl-btn--primary:hover { border-color: var(--accent-bright); background: var(--accent-bright); }
+.dl-btn--small { min-height: 38px; padding: .45rem .95rem; font-size: .82rem; }
+.dl-btn--icon { width: 42px; min-height: 42px; padding: 0; }
+.dl-btn--icon .dl-icon { width: 1.25rem; height: 1.25rem; }
+
+/* ------------------------------------------------------------
+   THE CATALOG
+   ------------------------------------------------------------
+   One card for each product: its banner, then its words. The whole
+   card is the link, so a phone has one large target. */
+.dl-catalog { display: grid; gap: 1rem; }
+.dl-catalog > .dl-empty {
+  border: 1px dashed var(--line); border-radius: var(--radius);
+  background: var(--panel);
+}
+/* The home page's sample: the catalog's cards under a section heading,
+   and the link to the catalog at the left, under them. */
+.dl-home__list { margin-top: 1.4rem; }
+.dl-home__all { justify-self: start; margin-top: .1rem; }
+.dl-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .92fr);
+  overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel); color: var(--text);
+  transition: transform .4s var(--ease), border-color .4s, box-shadow .4s;
+}
+.dl-card:hover, .dl-card:focus-visible {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: 0 18px 44px -22px var(--accent-glow);
+}
+.dl-card__art { position: relative; min-height: 220px; overflow: hidden; background: var(--bg-deep); }
+.dl-card__art img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%; object-fit: cover;
+  transition: transform .8s var(--ease);
+}
+.dl-card:hover .dl-card__art img { transform: scale(1.03); }
+/* A product with no banner gets the accent's faint glow instead. */
+.dl-card__art.is-empty,
+.dl-hero__art.is-empty {
+  background:
+    radial-gradient(420px 260px at 70% 30%, var(--accent-faint), transparent 70%),
+    linear-gradient(155deg, var(--panel-2), var(--bg-deep));
+}
+.dl-card__body {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: .6rem;
+  min-width: 0; padding: clamp(1.25rem, 3.5vw, 2.1rem);
+  overflow-wrap: anywhere;
+}
+.dl-card__title { font-size: clamp(1.45rem, 2.6vw, 1.95rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.12; }
+.dl-card__tagline { color: var(--text-soft); font-weight: 600; }
+.dl-card__desc { max-width: 42ch; color: var(--muted); font-size: .95rem; }
+.dl-card__more {
+  display: inline-flex; align-items: center; gap: .45rem; margin-top: .3rem;
+  color: var(--accent-bright); font-size: .88rem; font-weight: 700;
+}
+.dl-card__more .dl-icon { transition: transform .4s var(--ease); }
+.dl-card:hover .dl-card__more .dl-icon { transform: translateX(3px); }
+
+/* ------------------------------------------------------------
+   A PRODUCT PAGE: THE WAY BACK, THE HERO AND THE JUMP LINKS
+   ------------------------------------------------------------ */
+.dl-crumb {
+  display: inline-flex; align-items: center; gap: .5rem; margin-bottom: 1.1rem;
+  color: var(--muted); font-size: .86rem; font-weight: 600;
+  transition: color .3s var(--ease-soft);
+}
+.dl-crumb:hover { color: var(--accent-bright); }
+.dl-crumb .dl-icon { transition: transform .4s var(--ease); }
+.dl-crumb:hover .dl-icon { transform: translateX(-3px); }
+
+/* The banner fills the hero, and a shade made from the page's deepest
+   color keeps the words readable over it. The shade follows the theme,
+   so a light theme gets a light shade. */
+.dl-hero {
+  position: relative; isolation: isolate;
+  display: flex; align-items: center;
+  min-height: clamp(320px, 40vw, 420px);
+  padding: clamp(1.6rem, 5vw, 3.6rem);
+  overflow: hidden;
+  border: 1px solid var(--line); border-radius: calc(var(--radius) + 4px);
+  background: var(--panel);
+  box-shadow: 0 24px 60px -32px rgba(0,0,0,.55);
+}
+.dl-hero__art {
+  position: absolute; inset: 0; z-index: -2;
+  width: 100%; height: 100%; object-fit: cover; object-position: 65% center;
+}
+.dl-hero::after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg,
+    var(--bg-deep) 0%,
+    color-mix(in srgb, var(--bg-deep) 92%, transparent) 24%,
+    color-mix(in srgb, var(--bg-deep) 70%, transparent) 42%,
+    color-mix(in srgb, var(--bg-deep) 20%, transparent) 70%,
+    transparent 90%);
+}
+.dl-hero__copy { max-width: 620px; min-width: 0; overflow-wrap: anywhere; }
+.dl-hero__title {
+  font-size: clamp(2.3rem, 5vw, 3.6rem);
+  font-weight: 800; letter-spacing: -.03em; line-height: 1.05;
+  text-wrap: balance;
+}
+.dl-hero__tagline { margin-top: .6rem; color: var(--accent-bright); font-size: clamp(1.05rem, 2.2vw, 1.3rem); font-weight: 600; }
+.dl-hero__desc { max-width: 46ch; margin-top: .9rem; color: var(--text-soft); }
+.dl-hero__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.1rem; margin-top: 1.6rem; }
+.dl-hero__meta { color: var(--muted); font-size: .85rem; font-weight: 600; }
+
+/* The jump links read as the site's own nav does. */
+.dl-jump {
+  display: flex; gap: clamp(1.2rem, 3vw, 2.4rem);
+  margin-top: 1.6rem; overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+.dl-jump a {
+  position: relative; padding: .9rem 0;
+  color: var(--muted); font-size: .78rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
+  white-space: nowrap;
+  transition: color .3s var(--ease-soft);
+}
+.dl-jump a::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
+  height: 2px; background: var(--accent);
+  transform: scaleX(0); transform-origin: 0 50%;
+  transition: transform .4s var(--ease);
+}
+.dl-jump a:hover { color: var(--text); }
+.dl-jump a:hover::after { transform: scaleX(1); }
+
+/* ------------------------------------------------------------
+   A PRODUCT PAGE: THE SECTIONS
+   ------------------------------------------------------------ */
+.dl-page--product > .dl-section,
+.dl-page--product > .dl-columns { margin-top: clamp(2rem, 5vw, 3.2rem); }
+.dl-section { min-width: 0; scroll-margin-top: calc(var(--header-top, 84px) + 1rem); }
+.dl-section__head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: .9rem; }
+.dl-section__head h2 { font-size: clamp(1.4rem, 2.6vw, 1.8rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+.dl-columns {
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start; gap: clamp(1.4rem, 3vw, 2rem);
+}
+.dl-columns--one { grid-template-columns: minmax(0, 1fr); }
+
+/* THE SCREENSHOT STRIP. It scrolls sideways and snaps to a picture. The
+   padding keeps a lifted picture and its focus ring inside the strip. */
+.dl-shots__nav { display: flex; gap: .4rem; }
+.dl-shots__nav[hidden] { display: none; }
+.dl-shots {
+  display: grid; grid-auto-flow: column; grid-auto-columns: min(42%, 480px); gap: 1rem;
+  margin: -6px -6px 0; padding: 6px 6px 12px;
+  overflow-x: auto; overflow-y: hidden;
+  /* a picture snaps to the content's edge, in line with the heading */
+  scroll-snap-type: x mandatory; scroll-padding-inline: 6px; overscroll-behavior-x: contain;
+  scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+}
+.dl-shots:has(> :only-child) { grid-auto-columns: min(640px, 100%); }
+.dl-shot { min-width: 0; scroll-snap-align: start; }
+.dl-shot__open {
+  display: block; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+  transition: transform .4s var(--ease), border-color .4s, box-shadow .4s;
+}
+.dl-shot__open:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: 0 14px 36px -18px var(--accent-glow);
+}
+.dl-shot__open img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+.dl-shot__cap { margin-top: .5rem; color: var(--text-soft); font-size: .85rem; font-weight: 600; }
+
+/* THE RELEASES. The current release, then its files, Windows first. */
+.dl-release__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .75rem; padding: 1.05rem 1.2rem 0; }
+.dl-release__head h3 { font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; }
+.dl-release__head time,
+.dl-disclosure time { color: var(--muted); font-size: .82rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.dl-release__head + .dl-files { margin-top: .9rem; }
+.dl-release__notes { padding: .45rem 1.2rem .95rem; color: var(--text-soft); font-size: .92rem; white-space: pre-line; overflow-wrap: anywhere; }
+.dl-release__none { padding: .45rem 1.2rem 1rem; color: var(--muted); font-size: .9rem; }
+.dl-files { padding: 0; list-style: none; }
+.dl-file { display: flex; align-items: center; gap: .8rem; padding: .8rem 1.1rem; border-top: 1px solid var(--line); }
+.dl-file__mark {
+  display: grid; place-items: center; flex: none;
+  width: 2.4rem; height: 2.4rem; border-radius: var(--radius-sm);
+  background: var(--accent-faint); color: var(--accent-bright);
+  font-size: .68rem; font-weight: 800; letter-spacing: .06em;
+}
+.dl-file__text { flex: 1; min-width: 0; }
+.dl-file__platform { display: block; font-size: .93rem; font-weight: 700; }
+.dl-file__name { display: block; color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+
+/* THE SECTIONS THAT OPEN: Version history, each earlier release, and
+   each information section. Each is a native details element, so it
+   opens with the keyboard and with no script. downloads.js runs the
+   height, and is-closing turns the chevron back at the press. */
+.dl-history { margin-top: .9rem; }
+.dl-disclosure {
+  display: flex; align-items: center; gap: .75rem;
+  padding: .9rem 1.2rem;
+  font-size: .95rem; font-weight: 700;
+  list-style: none; cursor: pointer;
+  transition: color .3s var(--ease-soft), background .3s var(--ease-soft);
+}
+.dl-disclosure::-webkit-details-marker { display: none; }
+.dl-disclosure > span:first-child { flex: 1; min-width: 0; }
+.dl-disclosure:hover { color: var(--accent-bright); background: var(--accent-faint); }
+.dl-chev { width: 1.15rem; height: 1.15rem; flex: none; color: var(--muted); transition: transform .35s var(--ease), color .3s; }
+details[open]:not(.is-closing) > .dl-disclosure .dl-chev { transform: rotate(180deg); color: var(--accent-bright); }
+.dl-disclosure__body { padding: 0 1.2rem 1.1rem; }
+.dl-count { margin-left: .35rem; color: var(--muted); font-weight: 600; }
+.dl-history > .dl-disclosure__body { padding: 0; }
+.dl-prior { border-top: 1px solid var(--line); }
+.dl-prior > .dl-disclosure { padding: .8rem 1.2rem; font-size: .88rem; }
+.dl-prior > .dl-disclosure__body { padding: 0; }
+.dl-prior .dl-release__notes { padding-top: 0; }
+.dl-info + .dl-info { border-top: 1px solid var(--line); }
+
+/* An information section's body, which the Markdown renderer writes. */
+.dl-prose { color: var(--text-soft); font-size: .95rem; line-height: 1.7; overflow-wrap: anywhere; }
+.dl-prose > * + * { margin-top: .8rem; }
+.dl-prose h2, .dl-prose h3, .dl-prose h4 { color: var(--text); font-size: 1rem; font-weight: 800; }
+.dl-prose a { color: var(--accent); }
+.dl-prose a:hover { color: var(--accent-bright); text-decoration: underline; }
+.dl-prose ul, .dl-prose ol { padding-left: 1.3rem; }
+.dl-prose code { padding: .1em .35em; border-radius: 5px; background: var(--bg-deep); font-family: Consolas, monospace; font-size: .88em; }
+.dl-prose pre { padding: .8rem 1rem; overflow-x: auto; border-radius: var(--radius-sm); background: var(--bg-deep); }
+.dl-prose pre code { padding: 0; background: none; }
+.dl-prose blockquote { padding-left: .9rem; border-left: 2px solid var(--accent); color: var(--muted); }
+
+/* THE DEVELOPMENT LOG: the blog's posts that carry the product's tags. */
+.dl-log { padding: 0; list-style: none; }
+.dl-log li + li { border-top: 1px solid var(--line); }
+.dl-log__post {
+  display: flex; align-items: center; gap: .9rem; padding: .9rem 1.2rem;
+  transition: color .2s ease, background .2s ease;
+}
+.dl-log__post:hover { color: var(--accent-bright); background: var(--accent-faint); }
+.dl-log__title { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.dl-log__post time { flex: none; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.dl-log__post .dl-icon { color: var(--muted); transition: transform .4s var(--ease), color .2s ease; }
+.dl-log__post:hover .dl-icon { color: inherit; transform: translateX(3px); }
+
+/* ------------------------------------------------------------
+   DOWNLOADS ON A NARROW SCREEN, AND WITH LESS MOTION
+   ------------------------------------------------------------ */
+@media (max-width: 880px) {
+  .dl-columns { grid-template-columns: minmax(0, 1fr); }
+  .dl-shots { grid-auto-columns: min(62%, 420px); }
+}
+@media (max-width: 640px) {
+  .dl-card { grid-template-columns: minmax(0, 1fr); }
+  .dl-card__art { min-height: 170px; }
+  /* the words go under the picture, and the shade runs up from them */
+  .dl-hero { min-height: 400px; align-items: flex-end; padding: 1.4rem 1.2rem; }
+  .dl-hero__art { object-position: 70% top; }
+  .dl-hero__title { font-size: clamp(2rem, 9vw, 2.6rem); }
+  /* two columns of jump links, so none runs off the screen */
+  .dl-jump { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+  .dl-jump a { padding: .6rem 0; white-space: normal; }
+  .dl-hero::after {
+    background: linear-gradient(0deg,
+      var(--bg-deep) 0%,
+      color-mix(in srgb, var(--bg-deep) 92%, transparent) 38%,
+      color-mix(in srgb, var(--bg-deep) 55%, transparent) 65%,
+      color-mix(in srgb, var(--bg-deep) 15%, transparent) 100%);
+  }
+  .dl-shots { grid-auto-columns: 84%; gap: .7rem; }
+  .dl-file { gap: .65rem; padding-inline: .85rem; }
+  .dl-file__mark { width: 2.1rem; height: 2.1rem; }
+  .dl-log__post { gap: .6rem; padding-inline: .95rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dl-card, .dl-card__art img, .dl-card__more .dl-icon, .dl-btn, .dl-crumb .dl-icon,
+  .dl-shot__open, .dl-chev, .dl-jump a::after, .dl-log__post .dl-icon { transition: none; }
+  .dl-card:hover, .dl-card:focus-visible, .dl-btn:hover, .dl-shot__open:hover,
+  .dl-card:hover .dl-card__art img, .dl-card:hover .dl-card__more .dl-icon,
+  .dl-crumb:hover .dl-icon, .dl-log__post:hover .dl-icon { transform: none; }
+}

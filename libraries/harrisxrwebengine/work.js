@@ -1785,6 +1785,9 @@
     /* name the element whose carousels are one set for the viewer; see section 5 */
     viewerScope: viewerScope,
     lightbox: lightbox,
+    /* <img> elements as the viewer's items; see section 1. A strip of
+       images that is not a carousel opens the one viewer with these. */
+    itemsFromImgs: itemsFromImgs,
     sizeText: sizeText,
     /* THE PLAYERS' CALLS; see section 6.
        mediaPause(root)      every player in root pauses, where it is
