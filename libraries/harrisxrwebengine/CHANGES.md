@@ -15,6 +15,13 @@ its pages.
 A site upgrades by the steps in section 10 of `README.md`. When an entry
 says the month pages changed, the site runs a rebuild after the upgrade.
 
+## 1.4.2
+
+V1.4.2 - show the engine's version in the site editor's panel
+- add the release from release.js beside the panel's name
+- name the panel's version in the guide's upgrade steps
+- bump release.js, the site's pin and the lawn fixture's pin to 1.4.2
+
 ## 1.4.1
 
 V1.4.1 - show a sample of the Downloads catalog on the home page

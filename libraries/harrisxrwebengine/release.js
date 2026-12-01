@@ -22,7 +22,7 @@
   var src = (document.currentScript && document.currentScript.src) || "";
   AMH.release = {
     id: "harrisxrwebengine",
-    version: "1.4.1",
+    version: "1.4.2",
     root: src.replace(/[^\/]*$/, "")
   };
 })();

@@ -109,7 +109,7 @@ open and names the missing file.
 window.AMH = window.AMH || {};
 AMH.config = {
   siteId: "lawn",
-  engineVersion: "1.4.1",
+  engineVersion: "1.4.2",
   siteName: "Greenline Mowing",
   brand: "GREENLINE MOWING",
   publicUrl: "https://greenline.example/",
@@ -521,9 +521,9 @@ the layer: the draft and the publish that waits are its record.
 1. Replace this folder whole with the new release's folder. Do not merge
    files.
 2. Set `engineVersion` in `site.config.js` to the new version.
-3. Open each page. The editor opens, and `AMH.release.version` in the
-   console is the new version. A page that says the pin is wrong has an
-   old `site.config.js` or an old folder.
+3. Open each page. The editor opens, and its panel shows the new version
+   beside its name, as does `AMH.release.version` in the console. A page
+   that says the pin is wrong has an old `site.config.js` or an old folder.
 4. When `CHANGES.md` says the month pages changed, open `blog.html`,
    run `edit.blog.rebuild()`, deliver the bundle, and commit it. A site
    with no blog skips this step.

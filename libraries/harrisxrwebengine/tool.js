@@ -1520,6 +1520,12 @@
     ".ced-panel__head{padding:.6rem .8rem;border-bottom:1px solid var(--line-soft);display:flex;" +
     "align-items:center;gap:.4rem;font-weight:800;letter-spacing:.14em;" +
     "font-size:.66rem;color:var(--accent);text-transform:uppercase;}" +
+    /* the engine's release, under the name: small and quiet, because it
+       is read when it is wanted and not on each visit. It stacks under
+       the name, so the head keeps its one row in a 250px panel. */
+    ".ced-panel__title{display:flex;flex-direction:column;gap:2px;line-height:1.1;}" +
+    ".ced-panel__ver{font:600 9px/1 Consolas,monospace;letter-spacing:0;" +
+    "text-transform:none;color:var(--dim);}" +
     /* the name takes the row and the two controls sit at the right end,
        so the close is where a window's close always is */
     ".ced-panel__view{margin-left:auto;font-weight:600;letter-spacing:0;" +
@@ -4254,7 +4260,20 @@
     panel.className = "ced-panel";
     var head = doc.createElement("div");
     head.className = "ced-panel__head";
-    head.innerHTML = "<span>Site editor</span>";
+    var title = doc.createElement("span");
+    title.className = "ced-panel__title";
+    title.innerHTML = "<span>Site editor</span>";
+    /* THE RELEASE. The engine's version, from release.js, under the
+       name. It says which engine this page runs, and an upgrade or a
+       file the browser kept from before can change that. */
+    if (AMH.release && AMH.release.version) {
+      var ver = doc.createElement("span");
+      ver.className = "ced-panel__ver";
+      ver.textContent = "v" + AMH.release.version;
+      ver.title = "The engine release this page runs: " + AMH.release.version;
+      title.appendChild(ver);
+    }
+    head.appendChild(title);
     viewBtn = doc.createElement("button");
     viewBtn.type = "button";
     viewBtn.className = "ced-btn ced-panel__view";
